@@ -50,3 +50,10 @@ Worked: drawing, touch, light, fans, Z jog, extrude, unload, reconnects to Moonr
 - Home Z on a toolchanger is refused while a tool is attached ("Dock the attached tool before Z homing; use G28"): send G28, or hide Home Z.
 - Klipper errors appear twice in the log (the reply error and the `!!` line): show one banner.
 - After a Klipper restart the app logged `info failed` / `objects/list failed, retrying` and never logged a reconnect; check the retry path finishes.
+
+## Thumbnails and history (2026-12-13)
+- Print thumbnail and History both come from Moonraker (`server.files.metadata`, `server.history.list`, then HTTP GET of the PNG), so they work the same in SoC and tunneled mode; nothing is written to disk (2 MB RAM cache, GrumpyScreen's `thumbs_folder` equivalent).
+- The Home thumbnail now asks again every 3 s (10 times) when Moonraker has no thumbnail yet, and retries a failed PNG fetch.
+- History needs `[history]` in Moonraker; the thumbs and the Print button use the job's own metadata/filename.
+- Still open: `moonraker_host` must be a numeric IPv4 (both the websocket and `http_get` use `inet_pton`), so `.local` names don't work; a static MIPS libc can't resolve mDNS anyway.
+- Not run on the printer or in the SDL host build (no SDL here): compiled and unit-tested only.

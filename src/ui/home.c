@@ -130,7 +130,7 @@ static void print_update(lv_observer_t *o, lv_subject_t *s) {
     if (!printing) return;
     if (strcmp(last_file, p->filename)) {
         snprintf(last_file, sizeof last_file, "%s", p->filename);
-        thumbs_set(thumb, p->filename, 300);
+        thumbs_set_retry(thumb, p->filename, 300, 10);   /* metadata may not be parsed yet: retry for ~30 s */
     }
     const char *base = strrchr(p->filename, '/');
     lv_label_set_text(fname, base ? base + 1 : p->filename);

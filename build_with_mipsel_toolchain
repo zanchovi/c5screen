@@ -1,0 +1,10 @@
+git clone --recurse-submodules https://github.com/pappicio/c5screen
+cd c5screen
+unzip -o ~/c5screen-moonraker-backend.zip
+git status --short
+
+
+export PATH=/home/ubuntu/ingenic-toolchain/mips-xburst2-linux-toolchain-r6.0.0/bin:$PATH
+make -j$(nproc) linux BUILD=build CC=mips-xburst2-linux-gnu-gcc LINUX_CFLAGS='-O2 -march=mips32r2' VERSION=$(git describe --always --dirty)
+mips-xburst2-linux-gnu-strip -s build/linux/c5screen
+file build/linux/c5screen

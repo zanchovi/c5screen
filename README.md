@@ -5,7 +5,7 @@ A small touchscreen UI for the FlashForge Creator 5 running
 binary, about 2 MB of memory on the printer. It is a third choice next to GrumpyScreen and
 HelixScreen.
 
-Tabs: Home (temperatures, print status), Files, Control (jog, home, temperatures, fans, light),
+Tabs: Home (temperatures, print status with the thumbnail of the running print), Files (with a History view of past prints), Control (jog, home, temperatures, fans, light),
 Tools (toolchanger and AFC lanes), Dryer, More. The dryer's auto-dehumidify and fan, maintenance
 reminders (`creator5_maintenance`) and bed bake (`C5_BED_DRY`) appear only when the printer
 provides them.
@@ -20,7 +20,12 @@ to `c5screen/c5screen` and `c5screen/VERSION`.
 
 First argument (or `CONFIG_FILE`): an ini file with a `[screen]` section:
 `sleep_sec` (0 = never; sleep turns only the backlight off), `klipper_socket` (default
-`/tmp/uds`), `moonraker_host` (numeric, default `127.0.0.1`), `moonraker_port` (default 7125).
+`/tmp/uds`), `moonraker_host` (numeric, default `127.0.0.1`), `moonraker_port` (default 7125),
+`backend` (`auto`, `socket` or `moonraker`, default `auto`).
+
+**Klipper link.** With `auto`, a local `moonraker_host` (127.x) uses the klippy socket, any other host
+uses the Moonraker websocket only (same as GrumpyScreen): set `moonraker_host` to the SBC's IP and nothing else,
+no `klipper_socket`, no socat. Force it with `backend = moonraker` or `backend = socket`.
 The touch device is `$LVGL_EVDEV_DEV`, else the first `goodix-ts` input device.
 Log: `/tmp/c5screen.log` (512 KB, one rotation).
 

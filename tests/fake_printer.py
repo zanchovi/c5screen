@@ -21,6 +21,11 @@ def deep_merge(dst, src):
 def push_status(delta):
     deep_merge(STATE, delta)
     for w, kind, tmpl in list(clients):
+        if kind == 'ws':
+            try: w.write(ws_frame(json.dumps({'jsonrpc': '2.0', 'method': 'notify_status_update',
+                                              'params': [delta, time.monotonic()]})))
+            except Exception: clients.remove((w, kind, tmpl))
+            continue
         if kind != 'status': continue
         msg = dict(tmpl); msg['params'] = {'eventtime': time.monotonic(), 'status': delta}
         try: w.write(json.dumps(msg).encode() + b'\x03')
@@ -28,6 +33,9 @@ def push_status(delta):
 
 def push_gcode(line):
     for w, kind, tmpl in list(clients):
+        if kind == 'ws':
+            w.write(ws_frame(json.dumps({'jsonrpc': '2.0', 'method': 'notify_gcode_response', 'params': [line]})))
+            continue
         if kind != 'gcode': continue
         msg = dict(tmpl); msg['params'] = {'response': line}
         w.write(json.dumps(msg).encode() + b'\x03')
@@ -132,7 +140,23 @@ async def read_ws_frame(reader):
     data = bytes(c ^ mask[i % 4] for i, c in enumerate(await reader.readexactly(n)))
     return b0 & 0x0f, data
 
-def rpc(method, params):
+def rpc(method, params, writer=None):
+    # Klipper API through Moonraker (what c5screen uses when the host is not local)
+    if method == 'printer.info':
+        return {'state': STATE['webhooks']['state'], 'state_message': 'Printer is ready', 'software_version': 'fake-kalico'}
+    if method == 'printer.objects.list': return {'objects': list(STATE.keys()) + ['configfile', 'gcode_macro FOO']}
+    if method == 'printer.objects.subscribe':
+        names = (params.get('objects') or {}).keys()
+        if writer is not None and not any(c[0] is writer for c in clients): clients.append((writer, 'ws', {}))
+        return {'eventtime': time.monotonic(), 'status': {n: copy.deepcopy(STATE[n]) for n in names if n in STATE}}
+    if method == 'printer.gcode.script':
+        try: run_gcode(params.get('script', ''))
+        except ValueError as e: raise KeyError(str(e))
+        return 'ok'
+    if method in ('printer.restart', 'printer.firmware_restart'):
+        push_status({'webhooks': {'state': 'ready', 'state_message': 'Printer is ready'}}); return 'ok'
+    if method == 'printer.emergency_stop':
+        push_status({'webhooks': {'state': 'shutdown', 'state_message': 'Shutdown due to webhooks request'}}); return 'ok'
     if method == 'server.info': return {'klippy_state': STATE['webhooks']['state']}
     if method == 'server.files.get_directory':
         path = params.get('path', 'gcodes')
@@ -142,6 +166,14 @@ def rpc(method, params):
         md = FILES['metadata'].get(params.get('filename'))
         if md is None: raise KeyError('Metadata not available for ' + str(params.get('filename')))
         return dict(md, filename=params.get('filename'))
+    if method == 'server.history.list':
+        jobs = []
+        for i, (fn, st, dur) in enumerate([('Benchy PLA.gcode', 'completed', 3700.0), ('two color box.gcode', 'cancelled', 410.0),
+                                           ('calibration/cube.gcode', 'error', 95.0)]):
+            jobs.append({'job_id': '%06d' % i, 'filename': fn, 'status': st, 'print_duration': dur, 'total_duration': dur + 60,
+                         'start_time': 1765450000.0 + i * 86400, 'end_time': 1765450000.0 + i * 86400 + dur,
+                         'metadata': FILES['metadata'].get(fn, {})})
+        return {'count': len(jobs), 'jobs': jobs[:int(params.get('limit', 50))]}
     if method == 'printer.print.start':
         if FAIL_PRINT: raise KeyError('Fake failure: cannot start ' + str(params.get('filename')))
         push_status({'print_stats': {'state': 'printing', 'filename': params.get('filename'), 'print_duration': 0},
@@ -166,7 +198,7 @@ async def http_client(reader, writer):
                 if op != 1: continue
                 req = json.loads(data)
                 log('RPC', req.get('method'), req.get('params'))
-                try: resp = {'jsonrpc': '2.0', 'id': req.get('id'), 'result': rpc(req['method'], req.get('params') or {})}
+                try: resp = {'jsonrpc': '2.0', 'id': req.get('id'), 'result': rpc(req['method'], req.get('params') or {}, writer)}
                 except KeyError as e: resp = {'jsonrpc': '2.0', 'id': req.get('id'), 'error': {'code': 404, 'message': str(e)}}
                 writer.write(ws_frame(json.dumps(resp)))
                 await writer.drain()

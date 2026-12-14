@@ -3,6 +3,7 @@
 typedef struct {
     int  sleep_sec;            /* 0 = never */
     char klipper_socket[108];
+    char backend[16];          /* auto | socket | moonraker */
     char moonraker_host[64];
     int  moonraker_port;
 } config_t;

@@ -7,6 +7,7 @@
 void config_defaults(config_t *c) {
     c->sleep_sec = 300;
     snprintf(c->klipper_socket, sizeof c->klipper_socket, "%s", "/tmp/uds");
+    snprintf(c->backend, sizeof c->backend, "%s", "auto");
     snprintf(c->moonraker_host, sizeof c->moonraker_host, "%s", "127.0.0.1");
     c->moonraker_port = 7125;
 }
@@ -30,6 +31,7 @@ int config_parse(config_t *c, const char *text) {
         char *k = trim(l), *v = trim(sep + 1);
         if (!strcmp(k, "sleep_sec")) c->sleep_sec = atoi(v);
         else if (!strcmp(k, "klipper_socket")) snprintf(c->klipper_socket, sizeof c->klipper_socket, "%s", v);
+        else if (!strcmp(k, "backend")) snprintf(c->backend, sizeof c->backend, "%s", v);
         else if (!strcmp(k, "moonraker_host")) snprintf(c->moonraker_host, sizeof c->moonraker_host, "%s", v);
         else if (!strcmp(k, "moonraker_port")) c->moonraker_port = atoi(v);
     }
@@ -52,8 +54,8 @@ int config_save(const config_t *c, const char *path) {
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE *f = fopen(tmp, "w");
     if (!f) return -1;
-    fprintf(f, "[screen]\nsleep_sec = %d\nklipper_socket = %s\nmoonraker_host = %s\nmoonraker_port = %d\n",
-            c->sleep_sec, c->klipper_socket, c->moonraker_host, c->moonraker_port);
+    fprintf(f, "[screen]\nsleep_sec = %d\nklipper_socket = %s\nbackend = %s\nmoonraker_host = %s\nmoonraker_port = %d\n",
+            c->sleep_sec, c->klipper_socket, c->backend, c->moonraker_host, c->moonraker_port);
     if (fclose(f) != 0) return -1;
     return rename(tmp, path) == 0 ? 0 : -1;
 }

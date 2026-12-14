@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <sys/stat.h>
 #include "util/config.h"
 
 static lv_obj_t *sect[3], *maint_list, *maint_none, *bake_box, *bake_none, *bake_state;
@@ -122,10 +126,34 @@ static void sleep_changed(lv_event_t *e) {
 }
 static void restart(lv_event_t *e) { (void)e; link_klipper_method("gcode/restart"); }
 static void fw_restart(lv_event_t *e) { (void)e; link_klipper_method("gcode/firmware_restart"); }
+/* OpenCreator marks tunneled mode by making tunneled.sh executable (755); SoC mode leaves it non-executable. */
+#define TUNNELED_MARKER "/usr/data/opencreator/tunneled/tunneled.sh"
+static const char *run_mode(void) {
+    const char *f = getenv("C5SCREEN_MODE_FILE");
+    struct stat st;
+    if (stat(f && *f ? f : TUNNELED_MARKER, &st) != 0) return STR_MODE_UNKNOWN;
+    return (st.st_mode & 0111) ? STR_MODE_TUNNELED : STR_MODE_SOC;
+}
+/* Tunneled: the SBC runs Klipper, so show its address (the Moonraker host). SoC: the printer's own address. */
+static void own_ip(char *out, size_t n) {
+    snprintf(out, n, "%s", "-");
+    struct ifaddrs *ifa, *i;
+    if (getifaddrs(&ifa) != 0) return;
+    for (i = ifa; i; i = i->ifa_next) {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_LOOPBACK) || !(i->ifa_flags & IFF_UP)) continue;
+        inet_ntop(AF_INET, &((struct sockaddr_in *)(void *)i->ifa_addr)->sin_addr, out, (socklen_t)n);
+        if (!strncmp(i->ifa_name, "wlan", 4) || !strncmp(i->ifa_name, "eth", 3)) break;   /* prefer the LAN interface */
+    }
+    freeifaddrs(ifa);
+}
 static void sys_update(lv_observer_t *o, lv_subject_t *s) {
     (void)o; (void)s;
+    const char *mode = run_mode();
+    char ip[64];
+    if (!strcmp(mode, STR_MODE_TUNNELED)) snprintf(ip, sizeof ip, "%s", link_config()->moonraker_host);
+    else own_ip(ip, sizeof ip);
     lv_label_set_text_fmt(ver_lbl, STR_VERSIONS, C5SCREEN_VERSION, link_printer()->klipper_version,
-                          link_mr_up() ? STR_UP_TXT : STR_DOWN_TXT);
+                          link_mr_up() ? STR_UP_TXT : STR_DOWN_TXT, mode, ip);
 }
 
 static lv_obj_t *section(lv_obj_t *parent) {
